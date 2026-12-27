@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agenda de Vehículos - FLOTA VEHICULAR</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; }
+        .navbar { background: #1e293b; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #3b82f6; }
+        .navbar h1 { color: #3b82f6; font-size: 1.5rem; }
+        .navbar-right { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+        .navbar a { color: #94a3b8; text-decoration: none; font-size: 0.9rem; }
+        .navbar a:hover { color: #3b82f6; }
+        .navbar .user-info { color: #64748b; font-size: 0.85rem; }
+        .navbar .user-info strong { color: #e2e8f0; }
+        .container { max-width: 1400px; margin: 1.5rem auto; padding: 0 2rem; }
+        .btn { padding: 0.7rem 1.2rem; border: none; border-radius: 8px; cursor: pointer; font-size: 0.9rem; font-weight: 600; transition: all 0.2s; text-decoration: none; display: inline-block; }
+        .btn-primary { background: #3b82f6; color: white; }
+        .btn-primary:hover { background: #2563eb; }
+        .btn-success { background: #22c55e; color: white; }
+        .btn-success:hover { background: #16a34a; }
+        .btn-danger { background: #ef4444; color: white; }
+        .btn-danger:hover { background: #dc2626; }
+        .btn-warning { background: #f59e0b; color: #1e293b; }
+        .btn-warning:hover { background: #d97706; }
+        .btn-wa { background: #25D366; color: #052e16; }
+        .btn-wa:hover { background: #1ebe5d; }
+        .btn-sm { padding: 0.4rem 0.75rem; font-size: 0.8rem; }
+        .btn-dark { background: #334155; color: #e2e8f0; }
+        .btn-dark:hover { background: #475569; }
+        .card { background: #1e293b; border-radius: 12px; padding: 1.25rem; border: 1px solid #334155; margin-bottom: 1.25rem; }
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.8rem; margin-bottom: 1.25rem; }
+        .stat-card { background: #1e293b; border-radius: 12px; padding: 1rem; border: 1px solid #334155; }
+        .stat-card .number { font-size: 1.7rem; font-weight: bold; }
+        .stat-card .label { color: #94a3b8; font-size: 0.8rem; }
+        .stat-card.total .number { color: #3b82f6; }
+        .stat-card.prog .number { color: #f59e0b; }
+        .stat-card.atend .number { color: #22c55e; }
+        .stat-card.cancel .number { color: #ef4444; }
+        .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+        .mes-nav { display: flex; align-items: center; gap: 0.6rem; }
+        .mes-nav h2 { font-size: 1.25rem; color: #f8fafc; min-width: 180px; text-align: center; }
+        .tabs { display: flex; gap: 0.5rem; overflow-x: auto; padding: 0.3rem 0 0.7rem; margin-bottom: 0.8rem; }
+        .tab { white-space: nowrap; padding: 0.5rem 0.9rem; border-radius: 20px; background: #1e293b; border: 1px solid #334155; color: #94a3b8; text-decoration: none; font-size: 0.85rem; font-weight: 600; }
+        .tab:hover { color: #e2e8f0; border-color: #3b82f6; }
+        .tab.activo { background: #3b82f6; border-color: #3b82f6; color: white; }
+        .tab .cnt { background: rgba(0,0,0,0.35); border-radius: 10px; padding: 0.05rem 0.4rem; margin-left: 0.3rem; font-size: 0.75rem; }
+        .calendario { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        .calendario th { background: #334155; color: #94a3b8; padding: 0.6rem; font-size: 0.8rem; text-transform: uppercase; text-align: center; }
+        .calendario td { border: 1px solid #334155; vertical-align: top; height: 100px; padding: 0.35rem; background: #1e293b; }
+        .calendario td.fuera { background: #162033; opacity: 0.55; }
+        .calendario td.seleccionado { box-shadow: inset 0 0 0 2px #3b82f6; }
+        .num-dia { display: inline-block; font-size: 0.8rem; font-weight: 700; color: #cbd5e1; padding: 0.1rem 0.35rem; border-radius: 6px; }
+        .num-dia.hoy { background: #f59e0b; color: #1e293b; }
+        .dia-link { float: right; font-size: 0.75rem; color: #60a5fa; text-decoration: none; }
+        .dia-link:hover { text-decoration: underline; }
+        .chips { margin-top: 0.35rem; display: flex; flex-direction: column; gap: 0.2rem; }
+        .chip { display: block; width: 100%; text-align: left; border: none; border-radius: 5px; padding: 0.2rem 0.35rem; font-size: 0.72rem; cursor: pointer; color: #e2e8f0; background: #2563eb; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .chip.Atendido { background: #166534; }
+        .chip.Cancelado { background: #7f1d1d; text-decoration: line-through; }
+        .chip:hover { filter: brightness(1.2); }
+        .mas { font-size: 0.7rem; color: #94a3b8; }
+        .lista-citas { display: flex; flex-direction: column; gap: 0.75rem; }
+        .cita { background: #0f172a; border: 1px solid #334155; border-left: 4px solid #3b82f6; border-radius: 10px; padding: 0.9rem 1rem; }
+        .cita.Atendido { border-left-color: #22c55e; }
+        .cita.Cancelado { border-left-color: #ef4444; opacity: 0.8; }
+        .cita-top { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+        .cita-titulo { font-size: 1rem; font-weight: 700; color: #f8fafc; }
+        .cita-titulo small { color: #94a3b8; font-weight: 400; }
+        .badge { padding: 0.2rem 0.6rem; border-radius: 20px; font-size: 0.72rem; font-weight: 700; }
+        .badge.Programado { background: #78350f; color: #fbbf24; }
+        .badge.Atendido { background: #166534; color: #4ade80; }
+        .badge.Cancelado { background: #7f1d1d; color: #fca5a5; }
+        .cita-info { color: #cbd5e1; font-size: 0.85rem; margin-top: 0.45rem; line-height: 1.5; }
+        .cita-info strong { color: #94a3b8; font-weight: 600; }
+        .cita-acciones { display: flex; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.7rem; align-items: center; }
+        .flash { padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.9rem; }
+        .flash.success { background: #166534; color: #dcfce7; }
+        .flash.warning { background: #78350f; color: #fef3c7; }
+        .flash.danger { background: #7f1d1d; color: #fee2e2; }
+        .empty { color: #64748b; padding: 1.5rem; text-align: center; }
+        .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 100; justify-content: center; align-items: center; }
+        .modal-overlay.active { display: flex; }
+        .modal { background: #1e293b; border-radius: 12px; padding: 1.5rem; width: 92%; max-width: 650px; border: 1px solid #334155; max-height: 92vh; overflow-y: auto; }
+        .modal h2 { margin-bottom: 1.1rem; color: #3b82f6; font-size: 1.2rem; }
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem; }
+        .form-group { display: flex; flex-direction: column; gap: 0.3rem; }
+        .form-group.full { grid-column: 1 / -1; }
+        .form-group label { color: #94a3b8; font-size: 0.82rem; }
+        .form-group input, .form-group select, .form-group textarea { padding: 0.6rem; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #e2e8f0; font-size: 0.95rem; width: 100%; }
+        .form-group input:focus, .form-group select:focus, .form-group textarea:focus { outline: none; border-color: #3b82f6; }
+        .hint { color: #64748b; font-size: 0.75rem; }
+        .form-actions { display: flex; gap: 0.7rem; margin-top: 1.2rem; justify-content: flex-end; flex-wrap: wrap; }
+        .sep { grid-column: 1 / -1; border-top: 1px dashed #334155; margin: 0.2rem 0; padding-top: 0.6rem; color: #94a3b8; font-size: 0.82rem; }
+        footer { text-align: center; padding: 1.5rem; color: #475569; font-size: 0.85rem; border-top: 1px solid #1e293b; margin-top: 2rem; }
+        @media (max-width: 768px) {
+            .navbar { flex-direction: column; align-items: flex-start; gap: 0.6rem; padding: 0.8rem; }
+            .navbar h1 { font-size: 1.05rem; }
+            .navbar-right { gap: 0.5rem; }
+            .container { padding: 0 0.6rem; }
+            .toolbar { flex-direction: column; align-items: stretch; }
+            .mes-nav { justify-content: space-between; }
+            .mes-nav h2 { font-size: 1.05rem; min-width: auto; }
+            .calendario th { padding: 0.35rem 0.1rem; font-size: 0.65rem; }
+            .calendario td { height: 72px; padding: 0.2rem; }
+            .num-dia { font-size: 0.7rem; padding: 0.05rem 0.2rem; }
+            .dia-link { display: none; }
+            .chip { font-size: 0.62rem; padding: 0.15rem 0.2rem; }
+            .form-grid { grid-template-columns: 1fr; }
+            .modal-overlay { align-items: flex-end; }
+            .modal { width: 100%; max-width: 100%; height: 96vh; max-height: 96vh; border-radius: 14px 14px 0 0; padding: 1.2rem; }
+            .form-actions { position: sticky; bottom: -1.2rem; background: #1e293b; padding: 0.8rem 0 0.2rem; margin-bottom: -1.2rem; }
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <h1>FLOTA VEHICULAR SUBZONA MANABI</h1>
+        <div class="navbar-right">
+            <span class="user-info">{{ session.nombre }} (<strong>{{ session.rol }}</strong>)</span>
+            <a href="/">Inicio</a>
+            <a href="/parte-taller">Parte de Taller</a>
+            <a href="/agenda" style="color:#3b82f6; font-weight:700;">Agenda</a>
+            <a href="/piezas">Piezas</a>
+            <a href="/contratos">Contratos</a>
+            <a href="/reportes">Reportes</a>
+            {% if session.rol == 'admin' %}
+            <a href="/usuarios">Usuarios</a>
+            {% endif %}
+            <a href="/logout">Cerrar Sesion</a>
+        </div>
+    </nav>
+
+    <div class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for cat, msg in messages %}
+            <div class="flash {{ cat }}">{{ msg }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        <div class="stats">
+            <div class="stat-card total"><div class="number">{{ citas|length }}</div><div class="label">Citas este mes{% if mecanica_actual %} ({{ mecanica_actual }}){% endif %}</div></div>
+            <div class="stat-card prog"><div class="number">{{ citas|selectattr('estado', 'equalto', 'Programado')|list|length }}</div><div class="label">Programadas</div></div>
+            <div class="stat-card atend"><div class="number">{{ citas|selectattr('estado', 'equalto', 'Atendido')|list|length }}</div><div class="label">Atendidas</div></div>
+            <div class="stat-card cancel"><div class="number">{{ citas|selectattr('estado', 'equalto', 'Cancelado')|list|length }}</div><div class="label">Canceladas</div></div>
+        </div>
+
+        <div class="toolbar">
+            <div class="mes-nav">
+                <a href="{{ url_for('agenda', mecanica=mecanica_actual, mes=mes_anterior.strftime('%Y-%m'), dia=dia_seleccionado) }}" class="btn btn-dark btn-sm">← Anterior</a>
+                <h2>{{ mes_titulo }}</h2>
+                <a href="{{ url_for('agenda', mecanica=mecanica_actual, mes=mes_siguiente.strftime('%Y-%m'), dia=dia_seleccionado) }}" class="btn btn-dark btn-sm">Siguiente →</a>
+                <a href="{{ url_for('agenda', mecanica=mecanica_actual) }}" class="btn btn-dark btn-sm">Hoy</a>
+            </div>
+            <button class="btn btn-success" onclick="abrirAgregar()">+ Agendar Vehículo</button>
+        </div>
+
+        <div class="tabs">
+            <a href="{{ url_for('agenda', mes=mes_actual.strftime('%Y-%m'), dia=dia_seleccionado) }}"
+               class="tab {% if not mecanica_actual %}activo{% endif %}">Todas<span class="cnt">{{ conteos_mecanica.values()|sum }}</span></a>
+            {% for m in mecanicas %}
+            <a href="{{ url_for('agenda', mecanica=m, mes=mes_actual.strftime('%Y-%m'), dia=dia_seleccionado) }}"
+               class="tab {% if mecanica_actual == m %}activo{% endif %}">{{ m }}<span class="cnt">{{ conteos_mecanica.get(m, 0) }}</span></a>
+            {% endfor %}
+        </div>
+
+        <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.8rem; flex-wrap:wrap; gap:0.5rem;">
+                <h2 style="font-size:1.05rem;">📅 Calendario{% if mecanica_actual %} — {{ mecanica_actual }}{% endif %}</h2>
+                <div style="display:flex; align-items:center; gap:0.5rem;">
+                    <label for="ir-fecha" style="color:#94a3b8; font-size:0.82rem;">Ir a fecha:</label>
+                    <input type="date" id="ir-fecha" value="{{ dia_seleccionado }}"
+                           style="padding:0.35rem 0.5rem; border-radius:6px; border:1px solid #334155; background:#0f172a; color:#e2e8f0; font-size:0.85rem;">
+                </div>
+            </div>
+            <table class="calendario">
+                <thead>
+                    <tr><th>Lun</th><th>Mar</th><th>Mié</th><th>Jue</th><th>Vie</th><th>Sáb</th><th>Dom</th></tr>
+                </thead>
+                <tbody>
+                    {% for semana in calendario %}
+                    <tr>
+                        {% for celda in semana %}
+                        <td class="{% if not celda.en_mes %}fuera{% endif %} {% if celda.seleccionado %}seleccionado{% endif %}">
+                            <span class="num-dia {% if celda.iso == hoy %}hoy{% endif %}">{{ celda.dia }}</span>
+                            <a href="{{ url_for('agenda', mecanica=mecanica_actual, mes=mes_actual.strftime('%Y-%m'), dia=celda.iso) }}" class="dia-link">ver</a>
+                            {% set del_dia = por_dia.get(celda.iso, []) %}
+                            {% if del_dia %}
+                            <div class="chips">
+                                {% for c in del_dia[:3] %}
+                                <button type="button" class="chip {{ c.estado }}" onclick="abrirDetalle({{ c.id }})" title="{{ c.placa }} - {{ c.mecanica }}">{{ c.hora or '' }} {{ c.placa }}</button>
+                                {% endfor %}
+                                {% if del_dia|length > 3 %}
+                                <span class="mas">+{{ del_dia|length - 3 }} más</span>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <h2 style="font-size:1.05rem; margin-bottom:0.9rem;">📋 Citas del {{ dia_titulo }}{% if mecanica_actual %} — {{ mecanica_actual }}{% endif %}</h2>
+            {% set citas_dia = por_dia.get(dia_seleccionado, []) %}
+            {% if citas_dia %}
+            <div class="lista-citas">
+                {% for c in citas_dia %}
+                <div class="cita {{ c.estado }}">
+                    <div class="cita-top">
+                        <div class="cita-titulo">{{ c.placa }} <small>{% if c.marca_modelo %}· {{ c.marca_modelo }}{% endif %}{% if c.hora %} · {{ c.hora }}{% endif %}</small></div>
+                        <span class="badge {{ c.estado }}">{{ c.estado }}</span>
+                    </div>
+                    <div class="cita-info">
+                        <div><strong>Mecánica:</strong> {{ c.mecanica }}</div>
+                        {% if c.motivo %}<div><strong>Motivo:</strong> {{ c.motivo }}</div>{% endif %}
+                        {% if c.nombre_contacto %}<div><strong>Contacto:</strong> {{ c.nombre_contacto }}{% if c.telefono %} · {{ c.telefono }}{% endif %}</div>{% endif %}
+                        {% if c.observaciones %}<div><strong>Observaciones:</strong> {{ c.observaciones }}</div>{% endif %}
+                    </div>
+                    <div class="cita-acciones">
+                        {% if c.wa_url %}
+                        <a href="{{ c.wa_url }}" target="_blank" rel="noopener" class="btn btn-wa btn-sm">📲 Enviar WhatsApp</a>
+                        {% endif %}
+                        <button type="button" class="btn btn-primary btn-sm" onclick="abrirEdicion({{ c.id }})">Editar</button>
+                        {% if c.estado != 'Atendido' %}
+                        <form method="POST" action="/agenda/estado/{{ c.id }}" style="display:inline;">
+                            <input type="hidden" name="estado" value="Atendido">
+                            <input type="hidden" name="mecanica" value="{{ mecanica_actual }}">
+                            <input type="hidden" name="mes" value="{{ mes_actual.strftime('%Y-%m') }}">
+                            <input type="hidden" name="dia" value="{{ dia_seleccionado }}">
+                            <button type="submit" class="btn btn-success btn-sm">✓ Atendido</button>
+                        </form>
+                        {% endif %}
+                        {% if c.estado != 'Cancelado' %}
+                        <form method="POST" action="/agenda/estado/{{ c.id }}" style="display:inline;">
+                            <input type="hidden" name="estado" value="Cancelado">
+                            <input type="hidden" name="mecanica" value="{{ mecanica_actual }}">
+                            <input type="hidden" name="mes" value="{{ mes_actual.strftime('%Y-%m') }}">
+                            <input type="hidden" name="dia" value="{{ dia_seleccionado }}">
+                            <button type="submit" class="btn btn-warning btn-sm">Cancelar</button>
+                        </form>
+                        {% endif %}
+                        {% if session.rol == 'admin' %}
+                        <form method="POST" action="/agenda/eliminar/{{ c.id }}" style="display:inline;" onsubmit="return confirm('¿Eliminar este agendamiento?');">
+                            <input type="hidden" name="mecanica" value="{{ mecanica_actual }}">
+                            <input type="hidden" name="mes" value="{{ mes_actual.strftime('%Y-%m') }}">
+                            <input type="hidden" name="dia" value="{{ dia_seleccionado }}">
+                            <button type="submit" class="btn btn-danger btn-sm">Eliminar</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty">No hay citas agendadas para esta fecha.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Modal agregar -->
+    <div class="modal-overlay" id="modal-agregar">
+        <div class="modal">
+            <h2>+ Agendar Vehículo</h2>
+            <form method="POST" action="/agenda/agregar">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Mecánica *</label>
+                        <select name="mecanica" required id="add-mecanica">
+                            <option value="">-- Seleccionar mecánica --</option>
+                            {% for m in mecanicas %}
+                            <option value="{{ m }}" {% if mecanica_actual == m %}selected{% endif %}>{{ m }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group"><label>Fecha *</label><input type="date" name="fecha" required value="{{ dia_seleccionado }}"></div>
+                    <div class="form-group"><label>Hora (opcional)</label><input type="time" name="hora"></div>
+                    <div class="form-group">
+                        <label>Estado</label>
+                        <select name="estado">{% for e in estados %}<option value="{{ e }}">{{ e }}</option>{% endfor %}</select>
+                    </div>
+                    <div class="sep">Vehículo (elija uno registrado <strong>o</strong> escriba la placa manualmente)</div>
+                    <div class="form-group">
+                        <label>Vehículo registrado</label>
+                        <select name="vehiculo_id" id="add-vehiculo" onchange="limpiarManual('add')">
+                            <option value="">-- No registrado / placa manual --</option>
+                            {% for v in vehiculos %}
+                            <option value="{{ v.id }}">{{ v.placa }} - {{ v.marca or '' }} {{ v.modelo or '' }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group"><label>O placa manual</label><input type="text" name="placa_manual" id="add-placa" placeholder="Ej: ABC-1234" oninput="limpiarRegistrado('add')"></div>
+                    <div class="form-group full"><label>Marca / Modelo (solo para placa manual)</label><input type="text" name="marca_modelo" placeholder="Ej: Chevrolet Aveo"></div>
+                    <div class="form-group full"><label>Motivo / Trabajo a realizar</label><input type="text" name="motivo" placeholder="Ej: Cambio de aceite, revisión de frenos..."></div>
+                    <div class="form-group"><label>Nombre de quien agenda</label><input type="text" name="nombre_contacto"></div>
+                    <div class="form-group"><label>Teléfono (para WhatsApp)</label><input type="tel" name="telefono" placeholder="Ej: 0991234567"></div>
+                    <div class="form-group full"><label>Observaciones</label><textarea name="observaciones" rows="2"></textarea></div>
+                </div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-dark" onclick="cerrarModal('modal-agregar')">Cancelar</button>
+                    <button type="submit" class="btn btn-success">Guardar Agendamiento</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal editar -->
+    <div class="modal-overlay" id="modal-editar">
+        <div class="modal">
+            <h2>✏️ Editar Agendamiento</h2>
+            <form method="POST" action="/agenda/editar/0" id="form-editar">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Mecánica *</label>
+                        <select name="mecanica" required id="edit-mecanica">
+                            <option value="">-- Seleccionar mecánica --</option>
+                            {% for m in mecanicas %}<option value="{{ m }}">{{ m }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group"><label>Fecha *</label><input type="date" name="fecha" required id="edit-fecha"></div>
+                    <div class="form-group"><label>Hora (opcional)</label><input type="time" name="hora" id="edit-hora"></div>
+                    <div class="form-group">
+                        <label>Estado</label>
+                        <select name="estado" id="edit-estado">{% for e in estados %}<option value="{{ e }}">{{ e }}</option>{% endfor %}</select>
+                    </div>
+                    <div class="sep">Vehículo (elija uno registrado <strong>o</strong> escriba la placa manualmente)</div>
+                    <div class="form-group">
+                        <label>Vehículo registrado</label>
+                        <select name="vehiculo_id" id="edit-vehiculo" onchange="limpiarManual('edit')">
+                            <option value="">-- No registrado / placa manual --</option>
+                            {% for v in vehiculos %}<option value="{{ v.id }}">{{ v.placa }} - {{ v.marca or '' }} {{ v.modelo or '' }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group"><label>O placa manual</label><input type="text" name="placa_manual" id="edit-placa" placeholder="Ej: ABC-1234" oninput="limpiarRegistrado('edit')"></div>
+                    <div class="form-group full"><label>Marca / Modelo (solo para placa manual)</label><input type="text" name="marca_modelo" id="edit-marca_modelo"></div>
+                    <div class="form-group full"><label>Motivo / Trabajo a realizar</label><input type="text" name="motivo" id="edit-motivo"></div>
+                    <div class="form-group"><label>Nombre de quien agenda</label><input type="text" name="nombre_contacto" id="edit-nombre_contacto"></div>
+                    <div class="form-group"><label>Teléfono (para WhatsApp)</label><input type="tel" name="telefono" id="edit-telefono"></div>
+                    <div class="form-group full"><label>Observaciones</label><textarea name="observaciones" id="edit-observaciones" rows="2"></textarea></div>
+                </div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-dark" onclick="cerrarModal('modal-editar')">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal detalle -->
+    <div class="modal-overlay" id="modal-detalle">
+        <div class="modal" style="max-width:480px;">
+            <h2>📌 Detalle del Agendamiento</h2>
+            <div id="detalle-contenido"></div>
+            <div class="form-actions" id="detalle-acciones"></div>
+        </div>
+    </div>
+
+    <footer>
+        <div>Creado por Poli. Loor Cevallos Willian Albiery</div>
+        <div style="margin-top:0.4rem;">Coordinador Mecanico</div>
+    </footer>
+
+    <script>
+        const CITAS = {{ citas_js|tojson }};
+        const USER_ROL = {{ session.rol|tojson }};
+        const CTX = {
+            mecanica: {{ mecanica_actual|tojson }},
+            mes: {{ mes_actual.strftime('%Y-%m')|tojson }},
+            dia: {{ dia_seleccionado|tojson }}
+        };
+
+        function abrirAgregar() { document.getElementById('modal-agregar').classList.add('active'); }
+        function cerrarModal(id) { document.getElementById(id).classList.remove('active'); }
+        function limpiarManual(prefix) { if (document.getElementById(prefix + '-vehiculo').value) document.getElementById(prefix + '-placa').value = ''; }
+        function limpiarRegistrado(prefix) { if (document.getElementById(prefix + '-placa').value) document.getElementById(prefix + '-vehiculo').value = ''; }
+
+        function abrirEdicion(id) {
+            const c = CITAS.find(x => x.id === id);
+            if (!c) return;
+            document.getElementById('form-editar').action = '/agenda/editar/' + id;
+            ['fecha', 'hora', 'mecanica', 'motivo', 'nombre_contacto', 'telefono', 'observaciones', 'estado', 'marca_modelo']
+                .forEach(k => { document.getElementById('edit-' + k).value = c[k] || ''; });
+            const sel = document.getElementById('edit-vehiculo');
+            sel.value = c.vehiculo_id ? String(c.vehiculo_id) : '';
+            document.getElementById('edit-placa').value = c.vehiculo_id ? '' : (c.placa || '');
+            cerrarModal('modal-detalle');
+            document.getElementById('modal-editar').classList.add('active');
+        }
+
+        function esc(s) {
+            return String(s || '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+        }
+
+        function abrirDetalle(id) {
+            const c = CITAS.find(x => x.id === id);
+            if (!c) return;
+            let html = '<div style="line-height:1.8; font-size:0.92rem;">';
+            html += '<div><strong>Vehículo:</strong> ' + esc(c.placa) + (c.marca_modelo ? ' (' + esc(c.marca_modelo) + ')' : '') + '</div>';
+            html += '<div><strong>Mecánica:</strong> ' + esc(c.mecanica) + '</div>';
+            html += '<div><strong>Fecha:</strong> ' + esc(c.fecha) + (c.hora ? ' · ' + esc(c.hora) : '') + '</div>';
+            html += '<div><strong>Estado:</strong> ' + esc(c.estado) + '</div>';
+            if (c.motivo) html += '<div><strong>Motivo:</strong> ' + esc(c.motivo) + '</div>';
+            if (c.nombre_contacto) html += '<div><strong>Contacto:</strong> ' + esc(c.nombre_contacto) + '</div>';
+            if (c.telefono) html += '<div><strong>Teléfono:</strong> ' + esc(c.telefono) + '</div>';
+            if (c.observaciones) html += '<div><strong>Observaciones:</strong> ' + esc(c.observaciones) + '</div>';
+            html += '</div>';
+            document.getElementById('detalle-contenido').innerHTML = html;
+
+            let acc = '';
+            if (c.wa_url) acc += '<a href="' + esc(c.wa_url) + '" target="_blank" rel="noopener" class="btn btn-wa btn-sm">📲 Enviar WhatsApp</a>';
+            acc += '<button type="button" class="btn btn-primary btn-sm" onclick="abrirEdicion(' + c.id + ')">Editar</button>';
+            ['Programado', 'Atendido', 'Cancelado'].forEach(est => {
+                if (c.estado !== est) {
+                    acc += '<form method="POST" action="/agenda/estado/' + c.id + '" style="display:inline;">' +
+                           '<input type="hidden" name="estado" value="' + est + '">' +
+                           '<input type="hidden" name="mecanica" value="' + esc(CTX.mecanica) + '">' +
+                           '<input type="hidden" name="mes" value="' + esc(CTX.mes) + '">' +
+                           '<input type="hidden" name="dia" value="' + esc(CTX.dia) + '">' +
+                           '<button type="submit" class="btn btn-dark btn-sm">' + est + '</button></form>';
+                }
+            });
+            if (USER_ROL === 'admin') {
+                acc += '<form method="POST" action="/agenda/eliminar/' + c.id + '" onsubmit="return confirm(\'¿Eliminar este agendamiento?\');" style="display:inline;">' +
+                       '<input type="hidden" name="mecanica" value="' + esc(CTX.mecanica) + '">' +
+                       '<input type="hidden" name="mes" value="' + esc(CTX.mes) + '">' +
+                       '<input type="hidden" name="dia" value="' + esc(CTX.dia) + '">' +
+                       '<button type="submit" class="btn btn-danger btn-sm">Eliminar</button></form>';
+            }
+            acc += '<button type="button" class="btn btn-dark btn-sm" onclick="cerrarModal(\'modal-detalle\')">Cerrar</button>';
+            document.getElementById('detalle-acciones').innerHTML = acc;
+            document.getElementById('modal-detalle').classList.add('active');
+        }
+
+        document.querySelectorAll('.modal-overlay').forEach(m => {
+            m.addEventListener('click', e => { if (e.target === m) m.classList.remove('active'); });
+        });
+        document.getElementById('ir-fecha').addEventListener('change', function() {
+            if (!this.value) return;
+            const p = new URLSearchParams({ dia: this.value, mes: this.value.slice(0, 7) });
+            if (CTX.mecanica) p.set('mecanica', CTX.mecanica);
+            window.location.href = '/agenda?' + p.toString();
+        });
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active'));
+        });
+    </script>
+</body>
+</html>

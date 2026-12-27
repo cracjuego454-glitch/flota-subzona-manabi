@@ -5,12 +5,12 @@ import psycopg2
 import psycopg2.extras
 from functools import wraps
 from io import BytesIO
-from urllib.parse import urlparse, unquote
+from urllib.parse import urlparse, unquote, parse_qsl, quote
 from flask import Flask, render_template, request, redirect, url_for, jsonify, send_file, session, flash, get_flashed_messages
 from openpyxl import Workbook, load_workbook
 from openpyxl.utils import get_column_letter
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, date, timedelta, timezone
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
@@ -174,9 +174,101 @@ def init_db():
         )
         if not os.environ.get("ADMIN_PASSWORD"):
             print(f"[init_db] Usuario admin creado con contraseña temporal: {admin_password}")
+    crear_tabla_turnos()
+    crear_tabla_agenda()
     conn.commit()
     cur.close()
     conn.close()
+
+
+def crear_tabla_turnos():
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS turnos (
+            id SERIAL PRIMARY KEY,
+            fecha DATE NOT NULL,
+            placa TEXT NOT NULL REFERENCES vehiculos(placa),
+            mantenimiento TEXT,
+            distrito TEXT NOT NULL,
+            creado_por TEXT,
+            fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE (fecha, placa)
+        )
+    """)
+    conn.commit()
+    cur.close()
+    conn.close()
+
+
+MECANICAS_AGENDA = [
+    "Multimarcas", "Kia", "Ambacar", "Chevrolet", "Pesados",
+    "Great Wall 2025", "Great Wall 2026", "Motos Multimarcas",
+    "Honda", "Morini", "Kia Tasman"
+]
+ESTADOS_AGENDA = ["Programado", "Atendido", "Cancelado"]
+MESES_ES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+            "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
+DIAS_ES = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
+
+
+def crear_tabla_agenda():
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS agenda (
+            id SERIAL PRIMARY KEY,
+            fecha DATE NOT NULL,
+            hora TEXT,
+            mecanica TEXT NOT NULL,
+            vehiculo_id INTEGER,
+            placa TEXT NOT NULL,
+            marca_modelo TEXT,
+            motivo TEXT,
+            nombre_contacto TEXT,
+            telefono TEXT,
+            observaciones TEXT,
+            estado TEXT DEFAULT 'Programado',
+            creado_por TEXT,
+            fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.commit()
+    cur.close()
+    conn.close()
+
+
+def whatsapp_agenda_url(cita):
+    """Arma el enlace de WhatsApp con todos los datos del agendamiento."""
+    tel = ''.join(ch for ch in (cita.get('telefono') or '') if ch.isdigit())
+    if not tel:
+        return ""
+    if tel.startswith('0') and len(tel) == 10:
+        tel = '593' + tel[1:]
+    elif tel.startswith('9') and len(tel) == 9:
+        tel = '593' + tel
+
+    def _f(valor):
+        return valor.strftime('%Y-%m-%d') if hasattr(valor, 'strftime') else (valor or '')
+
+    fecha = _f(cita.get('fecha'))
+    try:
+        fecha_txt = datetime.strptime(fecha, '%Y-%m-%d').strftime('%d/%m/%Y')
+    except (ValueError, TypeError):
+        fecha_txt = fecha
+    lineas = [
+        "*AGENDAMIENTO - FLOTA VEHICULAR SUBZONA MANABÍ*",
+        f"*Vehículo:* {cita.get('placa') or '—'}" + (f" ({cita.get('marca_modelo')})" if cita.get('marca_modelo') else ""),
+        f"*Mecánica:* {cita.get('mecanica') or '—'}",
+        f"*Fecha:* {fecha_txt}" + (f" - *Hora:* {cita.get('hora')}" if cita.get('hora') else ""),
+        f"*Motivo:* {cita.get('motivo') or '—'}",
+        f"*Estado:* {cita.get('estado') or 'Programado'}",
+    ]
+    if cita.get('nombre_contacto'):
+        lineas.append(f"*Contacto:* {cita['nombre_contacto']}")
+    if cita.get('observaciones'):
+        lineas.append(f"*Observaciones:* {cita['observaciones']}")
+    return f"https://wa.me/{tel}?text={quote(chr(10).join(lineas))}"
 
 
 def add_columns_parte_taller():
@@ -1900,6 +1992,362 @@ def contratos_eliminar(cid):
 @app.route("/health")
 def health():
     return jsonify({"status": "ok"})
+
+@app.route("/turnos")
+@login_required
+def turnos():
+    from datetime import date, timedelta
+    conn = get_db()
+    cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    # Obtener vehículos para el formulario
+    cur.execute("SELECT id, placa, marca, modelo FROM vehiculos ORDER BY placa")
+    vehiculos = cur.fetchall()
+    filtro = request.args.get("filtro", "all")
+    hoy = date.today()
+    if filtro == "hoy":
+        cur.execute("SELECT * FROM turnos WHERE fecha=%s ORDER BY fecha, placa", (hoy.isoformat(),))
+    elif filtro == "semana":
+        desde = hoy - timedelta(days=hoy.weekday())
+        hasta = desde + timedelta(days=6)
+        cur.execute("SELECT * FROM turnos WHERE fecha BETWEEN %s AND %s ORDER BY fecha, placa", (desde.isoformat(), hasta.isoformat()))
+    else:
+        cur.execute("SELECT * FROM turnos ORDER BY fecha, placa")
+    turnos = cur.fetchall()
+    cur.close()
+    conn.close()
+    return render_template("turnos.html", turnos=turnos, filtro=filtro, hoy=hoy, vehiculos=vehiculos)
+
+@app.route("/turnos/agregar", methods=["POST"])
+@login_required
+def agregar_turno():
+    conn = get_db()
+    cur = conn.cursor()
+    fecha = request.form["fecha"]
+    placa = request.form["placa"]
+    mantenimiento = request.form.get("mantenimiento", "")
+    distrito = request.form["distrito"]
+    try:
+        cur.execute("""
+            INSERT INTO turnos (fecha, placa, mantenimiento, distrito, creado_por)
+            VALUES (%s, %s, %s, %s, %s)
+        """, (fecha, placa, mantenimiento, distrito, session.get("usuario", "")))
+        conn.commit()
+        flash("Turno agendado correctamente.", "success")
+    except psycopg2.IntegrityError:
+        conn.rollback()
+        flash("Error: Este vehiculo ya tiene un turno agendado para ese dia.", "warning")
+    finally:
+        cur.close()
+        conn.close()
+    return redirect(url_for("turnos"))
+
+
+@app.route("/turnos/eliminar/<int:id>")
+@login_required
+def eliminar_turno(id):
+    if session.get("rol") != "admin":
+        return redirect(url_for("turnos"))
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM turnos WHERE id=%s", (id,))
+    conn.commit()
+    cur.close()
+    conn.close()
+    flash("Turno eliminado correctamente.", "success")
+    return redirect(url_for("turnos"))
+
+
+def _agenda_redirect(mecanica="", mes="", dia=""):
+    params = {}
+    if mecanica:
+        params["mecanica"] = mecanica
+    if mes:
+        params["mes"] = mes
+    if dia:
+        params["dia"] = dia
+    return redirect(url_for("agenda", **params))
+
+
+def _agenda_mecanicas(conn):
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT DISTINCT mecanica FROM vehiculos WHERE mecanica IS NOT NULL AND mecanica <> '' ORDER BY mecanica")
+        extras = [r[0] for r in cur.fetchall()]
+    except Exception:
+        conn.rollback()
+        extras = []
+    cur.close()
+    mecanicas = list(MECANICAS_AGENDA)
+    for m in extras:
+        if m not in mecanicas:
+            mecanicas.append(m)
+    return mecanicas
+
+
+def _agenda_datos_formulario():
+    fecha = (request.form.get("fecha") or "").strip()
+    hora = (request.form.get("hora") or "").strip()
+    mecanica = (request.form.get("mecanica") or "").strip()
+    vehiculo_id = (request.form.get("vehiculo_id") or "").strip()
+    placa_manual = (request.form.get("placa_manual") or "").strip().upper()
+    marca_modelo = (request.form.get("marca_modelo") or "").strip()
+    motivo = (request.form.get("motivo") or "").strip()
+    nombre_contacto = (request.form.get("nombre_contacto") or "").strip()
+    telefono = (request.form.get("telefono") or "").strip()
+    observaciones = (request.form.get("observaciones") or "").strip()
+    estado = (request.form.get("estado") or "Programado").strip()
+    if estado not in ESTADOS_AGENDA:
+        estado = "Programado"
+    try:
+        datetime.strptime(fecha, "%Y-%m-%d")
+    except ValueError:
+        fecha = ""
+    if hora:
+        try:
+            datetime.strptime(hora, "%H:%M")
+        except ValueError:
+            hora = ""
+    return {
+        "fecha": fecha, "hora": hora, "mecanica": mecanica,
+        "vehiculo_id": vehiculo_id or None, "placa_manual": placa_manual,
+        "marca_modelo": marca_modelo, "motivo": motivo,
+        "nombre_contacto": nombre_contacto, "telefono": telefono,
+        "observaciones": observaciones, "estado": estado,
+    }
+
+
+@app.route("/agenda")
+@login_required
+def agenda():
+    conn = get_db()
+    cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cur.execute("SELECT id, placa, marca, modelo FROM vehiculos ORDER BY placa")
+    vehiculos = dict_rows(cur)
+    mecanicas = _agenda_mecanicas(conn)
+    cur.close()
+
+    mecanica = (request.args.get("mecanica") or "").strip()
+    hoy = fecha_local_date()
+    mes_str = (request.args.get("mes") or "").strip()
+    try:
+        mes_actual = datetime.strptime(mes_str, "%Y-%m").date().replace(day=1)
+    except ValueError:
+        mes_actual = hoy.replace(day=1)
+    mes_siguiente = (mes_actual + timedelta(days=32)).replace(day=1)
+    mes_anterior = (mes_actual - timedelta(days=1)).replace(day=1)
+
+    dia_str = (request.args.get("dia") or "").strip()
+    try:
+        dia_seleccionado = datetime.strptime(dia_str, "%Y-%m-%d").date() if dia_str else hoy
+    except ValueError:
+        dia_seleccionado = hoy
+
+    sql = "SELECT * FROM agenda WHERE fecha >= %s AND fecha < %s"
+    params = [mes_actual.isoformat(), mes_siguiente.isoformat()]
+    if mecanica:
+        sql += " AND mecanica = %s"
+        params.append(mecanica)
+    sql += " ORDER BY fecha, hora, id"
+    cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cur.execute(sql, tuple(params))
+    citas = []
+    por_dia = {}
+    for c in dict_rows(cur):
+        f = c["fecha"]
+        f_str = f.isoformat() if hasattr(f, "isoformat") else str(f)[:10]
+        c["fecha_str"] = f_str
+        c["wa_url"] = whatsapp_agenda_url(c)
+        citas.append(c)
+        por_dia.setdefault(f_str, []).append(c)
+    cur.execute("""
+        SELECT mecanica, COUNT(*) AS n FROM agenda
+        WHERE fecha >= %s AND fecha < %s GROUP BY mecanica
+    """, (mes_actual.isoformat(), mes_siguiente.isoformat()))
+    conteos_mecanica = {r["mecanica"]: r["n"] for r in dict_rows(cur)}
+    cur.close()
+    conn.close()
+
+    citas_js = [{
+        "id": c["id"], "fecha": c["fecha_str"], "hora": c.get("hora") or "",
+        "mecanica": c.get("mecanica") or "", "vehiculo_id": c.get("vehiculo_id"),
+        "placa": c.get("placa") or "", "marca_modelo": c.get("marca_modelo") or "",
+        "motivo": c.get("motivo") or "", "nombre_contacto": c.get("nombre_contacto") or "",
+        "telefono": c.get("telefono") or "", "observaciones": c.get("observaciones") or "",
+        "estado": c.get("estado") or "Programado", "wa_url": c.get("wa_url") or "",
+    } for c in citas]
+
+    calendario = []
+    dia = mes_actual - timedelta(days=mes_actual.weekday())
+    while dia < mes_siguiente:
+        semana = []
+        for _ in range(7):
+            semana.append({
+                "dia": dia.day,
+                "iso": dia.isoformat(),
+                "en_mes": dia.month == mes_actual.month,
+                "hoy": dia == hoy,
+                "seleccionado": dia == dia_seleccionado,
+            })
+            dia += timedelta(days=1)
+        calendario.append(semana)
+
+    return render_template(
+        "agenda.html",
+        citas=citas, por_dia=por_dia, calendario=calendario,
+        mecanicas=mecanicas, mecanica_actual=mecanica,
+        vehiculos=vehiculos, estados=ESTADOS_AGENDA,
+        conteos_mecanica=conteos_mecanica, citas_js=citas_js,
+        mes_actual=mes_actual, mes_anterior=mes_anterior, mes_siguiente=mes_siguiente,
+        mes_titulo=f"{MESES_ES[mes_actual.month - 1]} {mes_actual.year}",
+        dia_titulo=f"{DIAS_ES[dia_seleccionado.weekday()]} {dia_seleccionado.day} de {MESES_ES[dia_seleccionado.month - 1]}",
+        dia_seleccionado=dia_seleccionado.isoformat(), hoy=hoy.isoformat(),
+    )
+
+
+@app.route("/agenda/agregar", methods=["POST"])
+@login_required
+def agenda_agregar():
+    d = _agenda_datos_formulario()
+    back = _agenda_redirect(d["mecanica"], (d["fecha"] or "")[:7], d["fecha"])
+    if not d["fecha"] or not d["mecanica"]:
+        flash("Error: la fecha y la mecánica son obligatorias.", "warning")
+        return back
+
+    conn = get_db()
+    cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    placa = d["placa_manual"]
+    marca_modelo = d["marca_modelo"]
+    vehiculo_id = None
+    if d["vehiculo_id"]:
+        try:
+            cur.execute("SELECT id, placa, marca, modelo FROM vehiculos WHERE id=%s", (int(d["vehiculo_id"]),))
+            v = cur.fetchone()
+            if v:
+                vehiculo_id = v["id"]
+                placa = v["placa"]
+                marca_modelo = " ".join(x for x in [v["marca"], v["modelo"]] if x)
+        except (ValueError, TypeError):
+            pass
+    if not placa:
+        flash("Error: seleccione un vehículo registrado o escriba una placa manual.", "warning")
+        cur.close()
+        conn.close()
+        return back
+
+    try:
+        cur.execute("""
+            SELECT id FROM agenda
+            WHERE placa=%s AND fecha=%s AND COALESCE(hora,'')=%s AND mecanica=%s AND estado='Programado'
+        """, (placa, d["fecha"], d["hora"], d["mecanica"]))
+        if cur.fetchone():
+            flash("Este vehículo ya tiene un turno programado con esa fecha, hora y mecánica.", "warning")
+            cur.close()
+            conn.close()
+            return back
+        cur.execute("""
+            INSERT INTO agenda
+                (fecha, hora, mecanica, vehiculo_id, placa, marca_modelo, motivo,
+                 nombre_contacto, telefono, observaciones, estado, creado_por)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """, (d["fecha"], d["hora"] or None, d["mecanica"], vehiculo_id, placa,
+              marca_modelo or None, d["motivo"] or None, d["nombre_contacto"] or None,
+              d["telefono"] or None, d["observaciones"] or None, d["estado"],
+              session.get("usuario", "")))
+        conn.commit()
+        flash("Agendamiento guardado correctamente.", "success")
+    except Exception as e:
+        conn.rollback()
+        flash(f"Error al guardar el agendamiento: {e}", "danger")
+    finally:
+        cur.close()
+        conn.close()
+    return back
+
+
+@app.route("/agenda/editar/<int:id>", methods=["POST"])
+@login_required
+def agenda_editar(id):
+    d = _agenda_datos_formulario()
+    back = _agenda_redirect(d["mecanica"], (d["fecha"] or "")[:7], d["fecha"])
+    if not d["fecha"] or not d["mecanica"]:
+        flash("Error: la fecha y la mecánica son obligatorias.", "warning")
+        return back
+
+    conn = get_db()
+    cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    placa = d["placa_manual"]
+    marca_modelo = d["marca_modelo"]
+    vehiculo_id = None
+    if d["vehiculo_id"]:
+        try:
+            cur.execute("SELECT id, placa, marca, modelo FROM vehiculos WHERE id=%s", (int(d["vehiculo_id"]),))
+            v = cur.fetchone()
+            if v:
+                vehiculo_id = v["id"]
+                placa = v["placa"]
+                marca_modelo = " ".join(x for x in [v["marca"], v["modelo"]] if x)
+        except (ValueError, TypeError):
+            pass
+    if not placa:
+        flash("Error: seleccione un vehículo registrado o escriba una placa manual.", "warning")
+        cur.close()
+        conn.close()
+        return back
+
+    try:
+        cur.execute("""
+            UPDATE agenda SET
+                fecha=%s, hora=%s, mecanica=%s, vehiculo_id=%s, placa=%s,
+                marca_modelo=%s, motivo=%s, nombre_contacto=%s, telefono=%s,
+                observaciones=%s, estado=%s
+            WHERE id=%s
+        """, (d["fecha"], d["hora"] or None, d["mecanica"], vehiculo_id, placa,
+              marca_modelo or None, d["motivo"] or None, d["nombre_contacto"] or None,
+              d["telefono"] or None, d["observaciones"] or None, d["estado"], id))
+        conn.commit()
+        flash("Agendamiento actualizado correctamente.", "success")
+    except Exception as e:
+        conn.rollback()
+        flash(f"Error al actualizar el agendamiento: {e}", "danger")
+    finally:
+        cur.close()
+        conn.close()
+    return back
+
+
+@app.route("/agenda/estado/<int:id>", methods=["POST"])
+@login_required
+def agenda_estado(id):
+    estado = (request.form.get("estado") or "").strip()
+    if estado not in ESTADOS_AGENDA:
+        flash("Estado no válido.", "warning")
+        return redirect(url_for("agenda"))
+    back = _agenda_redirect(request.form.get("mecanica", ""), request.form.get("mes", ""), request.form.get("dia", ""))
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("UPDATE agenda SET estado=%s WHERE id=%s", (estado, id))
+    conn.commit()
+    cur.close()
+    conn.close()
+    flash(f"Estado cambiado a {estado}.", "success")
+    return back
+
+
+@app.route("/agenda/eliminar/<int:id>", methods=["POST"])
+@login_required
+def agenda_eliminar(id):
+    if session.get("rol") != "admin":
+        flash("Solo el administrador puede eliminar agendamientos.", "warning")
+        return redirect(url_for("agenda"))
+    back = _agenda_redirect(request.form.get("mecanica", ""), request.form.get("mes", ""), request.form.get("dia", ""))
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM agenda WHERE id=%s", (id,))
+    conn.commit()
+    cur.close()
+    conn.close()
+    flash("Agendamiento eliminado.", "success")
+    return back
 
 
 if __name__ == "__main__":
